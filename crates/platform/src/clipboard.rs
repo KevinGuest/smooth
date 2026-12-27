@@ -225,9 +225,25 @@ fn put(format: u32, data: &[u8]) -> bool {
     }
 }
 pub fn write(owner: isize, c: &Clip) -> bool {
+    write_as(owner, c, false)
+}
+/// The same for a login code or a password: it can be pasted, but Windows is asked not to keep it in its clipboard history
+/// or send it to other devices, and other programs that keep what is copied are asked to leave it out.
+pub fn write_secret(owner: isize, t: &str) -> bool {
+    write_as(owner, &Clip::Text(t.into()), true)
+}
+fn write_as(owner: isize, c: &Clip, secret: bool) -> bool {
     unsafe {
         let Some(_open) = Open::new(owner) else { return false };
         let _ = EmptyClipboard();
+        if secret {
+            for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+                // Better not copied than kept where nobody expects it.
+                if !put(RegisterClipboardFormatW(name), &0u32.to_le_bytes()) {
+                    return false;
+                }
+            }
+        }
         match c {
             Clip::Text(t) => put(CF_UNICODETEXT.0 as u32, &t.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<_>>()),
             Clip::Files(f) => {
