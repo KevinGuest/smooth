@@ -295,6 +295,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         let s = ui.spot(n.r, &n.label, 10.0, n.act);
                         s.detail = n.detail;
                         s.tip = n.tip;
+                        s.alt = Act::Open(What::Menu(Menu::Bar));
                     }
                 }
             };
@@ -322,7 +323,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         let from = f.x;
                         f.icon(g::KEYBOARD, 14.0, c.dim);
                         f.gap(5.0);
-                        f.sized(&l.code, "ENG", 12.5, 600, c.text);
+                        // As wide as the widest, so that nothing moves with the language.
+                        let widest = st.layouts.iter().map(|l| f.sh.measure(&l.short(&st.layouts), 12.5, 600, None).0).fold(0.0, f32::max).ceil() + 1.0;
+                        f.add(widest, |ui, r| ui.text(&l.short(&st.layouts), r, 12.5, 600, c.text));
                         lang = Some(Part {
                             r: rect(from - 4.0, 8.0, f.x - from + 8.0, f.h - 16.0),
                             label: tr("Keyboard language").into(),
