@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### Better
+
+- Alt+Tab lists the windows by when you last used them. A window that stays on top, such as a video, is no longer in the way.
+- The pictures of windows are sharper.
+
+### Fixed
+
+- When a window closes by itself while Alt+Tab is open, the chosen window stays the chosen one.
+
 ## 0.6.0
 
 ### New

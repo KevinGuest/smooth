@@ -1439,6 +1439,13 @@ impl App {
         }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        // A window can close by itself while Alt+Tab is open.
+        let there = |h: isize| st.owner.contains_key(&h);
+        self.switch_all.retain(|h| there(*h));
+        if !st.switch.iter().all(|h| there(*h)) {
+            st.selected = smooth_core::tasks::without_gone(&mut st.switch, st.selected, there);
+            self.dirty |= topic::VIEW;
+        }
         self.recent.retain(|h| wins::exists(*h));
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.

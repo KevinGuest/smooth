@@ -60,6 +60,14 @@ pub fn by_use(windows: &[isize], recent: &[isize]) -> Vec<isize> {
     out
 }
 
+/// Takes the windows that are gone out of the list of Alt+Tab, and gives the place of the chosen one afterwards. If that is
+/// gone too, it is the one that moved up into its place.
+pub fn without_gone(list: &mut Vec<isize>, chosen: usize, exists: impl Fn(isize) -> bool) -> usize {
+    let before = list.iter().take(chosen).filter(|h| exists(**h)).count();
+    list.retain(|h| exists(*h));
+    before.min(list.len().saturating_sub(1))
+}
+
 /// What is left of `tasks` for a screen that shows only its own windows. `pins`: whether pinned apps stay without one.
 pub fn only(tasks: &[Task], pins: bool, here: impl Fn(isize) -> bool) -> Vec<Task> {
     let own = tasks.iter().map(|t| Task { id: t.id.clone(), windows: t.windows.iter().copied().filter(|w| here(*w)).collect(), pinned: t.pinned });
@@ -235,6 +243,21 @@ mod tests {
         // One that is not in the list, such as the desktop, or a window on another virtual desktop, changes nothing.
         assert_eq!(by_use(&[5, 6, 7], &[9, 7]), [7, 5, 6]);
         assert_eq!(by_use(&[], &[9]), [0; 0]);
+    }
+    #[test]
+    fn the_chosen_window_stays_chosen_when_others_close() {
+        let after = |chosen, gone: &[isize]| {
+            let mut list = vec![1, 2, 3, 4];
+            let chosen = without_gone(&mut list, chosen, |h| !gone.contains(&h));
+            (list.get(chosen).copied(), list)
+        };
+        assert_eq!(after(2, &[]), (Some(3), vec![1, 2, 3, 4]));
+        assert_eq!(after(2, &[1]), (Some(3), vec![2, 3, 4]));
+        assert_eq!(after(2, &[4]), (Some(3), vec![1, 2, 3]));
+        // The chosen one itself: the next takes its place, or the last one if there is none.
+        assert_eq!(after(2, &[1, 3]), (Some(4), vec![2, 4]));
+        assert_eq!(after(3, &[4]), (Some(3), vec![1, 2, 3]));
+        assert_eq!(after(1, &[1, 2, 3, 4]), (None, vec![]));
     }
     #[test]
     fn a_window_is_remembered_once() {
