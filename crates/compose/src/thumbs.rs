@@ -19,6 +19,17 @@ fn shared() -> Option<Shared> {
     }
 }
 
+/// How much there is of a picture that steps back behind another.
+pub const BACK: f32 = 0.55;
+
+fn strength(lit: Option<isize>, source: isize) -> f32 {
+    if lit.is_none_or(|l| l == source) {
+        1.0
+    } else {
+        BACK
+    }
+}
+
 struct Tree {
     dev: IDCompositionDesktopDevice,
     host: IDCompositionVisual2,
@@ -54,6 +65,8 @@ pub struct Thumbs {
     shown: Vec<Pic>,
     /// The last list applied on the current tree, including windows DWM refused to register.
     wanted: Vec<(isize, Rect)>,
+    /// The one that stands out, if they are not all the same.
+    lit: Option<isize>,
 }
 
 struct Pic {
@@ -65,6 +78,8 @@ struct Pic {
     id: isize,
     /// Only with rounded corners.
     page: Option<IDCompositionVisual2>,
+    /// How much of it there is, from 0 to 1.
+    strength: f32,
 }
 
 #[derive(Debug, PartialEq)]
@@ -93,7 +108,7 @@ fn settled(tree_valid: bool, wanted: &[(isize, Rect)], list: &[(isize, Rect)]) -
 
 impl Thumbs {
     pub fn new(win: isize) -> Thumbs {
-        Thumbs { win: HWND(win as _), tree: None, shown: vec![], wanted: vec![] }
+        Thumbs { win: HWND(win as _), tree: None, shown: vec![], wanted: vec![], lit: None }
     }
     /// Whether the composition device, if created, is still valid.
     pub fn healthy(&self) -> bool {
@@ -154,12 +169,29 @@ impl Thumbs {
             let same = |p: &Pic| p.source == *source && (p.at.w - at.w).abs() < 1.5 && (p.at.h - at.h).abs() < 1.5;
             let pic = match old.iter().position(same) {
                 Some(i) => Some(old.remove(i).moved(*at)),
-                None => self.add(*source, *at, radius, rounded),
+                None => self.add(*source, *at, radius, rounded).map(|mut p| {
+                    p.dim(strength(self.lit, p.source), self.tree.as_ref());
+                    p
+                }),
             };
             self.shown.extend(pic);
         }
         for p in old {
             self.drop_pic(p);
+        }
+    }
+    /// Let one picture stand out by dimming the others; `None` shows all of them fully.
+    pub fn light(&mut self, lit: Option<isize>) {
+        if self.lit == lit {
+            return;
+        }
+        self.lit = lit;
+        for p in &mut self.shown {
+            p.dim(strength(lit, p.source), self.tree.as_ref());
+        }
+        if let Some(t) = &self.tree {
+            // A lost device is noticed and replaced by the next `show`.
+            let _ = unsafe { t.dev.Commit() };
         }
     }
     /// Whether any of these windows is on show.
@@ -222,13 +254,13 @@ impl Thumbs {
                         let v = IUnknown::from_raw(v);
                         if let Ok(page) = place(t, &v, q, k, (w, h), radius) {
                             let _ = DwmUnregisterThumbnail(plain);
-                            return Some(Pic { source: src, at, fills: q, k, id, page: Some(page) });
+                            return Some(Pic { source: src, at, fills: q, k, id, page: Some(page), strength: 1.0 });
                         }
                         let _ = DwmUnregisterThumbnail(id);
                     }
                 }
             }
-            let p = Pic { source: src, at, fills: q, k, id: plain, page: None };
+            let p = Pic { source: src, at, fills: q, k, id: plain, page: None, strength: 1.0 };
             p.put();
             Some(p)
         }
@@ -241,6 +273,25 @@ impl Pic {
         self.at = at;
         self.put();
         self
+    }
+    fn dim(&mut self, strength: f32, tree: Option<&Tree>) {
+        if self.strength == strength {
+            return;
+        }
+        self.strength = strength;
+        unsafe {
+            let _ = match (&self.page, tree) {
+                (Some(v), Some(t)) => t.dev.CreateEffectGroup().and_then(|e| {
+                    e.SetOpacity2(strength)?;
+                    v.SetEffect(&e)
+                }),
+                (Some(_), None) => Ok(()),
+                (None, _) => {
+                    let p = DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_OPACITY, opacity: (strength * 255.0).round() as u8, ..Default::default() };
+                    DwmUpdateThumbnailProperties(self.id, &p)
+                }
+            };
+        }
     }
     fn put(&self) {
         let q = self.fills;
@@ -299,6 +350,11 @@ mod tests {
         assert_eq!(after_commit(true, true), Recovery::Done);
         assert_eq!(after_commit(false, false), Recovery::Rebuild);
         assert_eq!(after_commit(false, true), Recovery::Plain);
+    }
+
+    #[test]
+    fn only_the_others_step_back() {
+        assert_eq!((strength(None, 1), strength(Some(1), 1), strength(Some(2), 1)), (1.0, 1.0, BACK));
     }
 
     #[test]

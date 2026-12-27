@@ -61,6 +61,7 @@ pub fn panel_owner(w: &What) -> Option<Island> {
         _ => None,
     }
 }
+/// Does not belong to anything on the bar, and shows without it too. The switcher still stands next to the bar.
 pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
 }
@@ -410,6 +411,7 @@ impl Overlay {
         let rect_of = |p: &Panel| {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
+                What::Switcher => layout::dock(st, cx.ctx, s),
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
@@ -418,7 +420,9 @@ impl Overlay {
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
-        let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, floating(&panel, true), (0.5, 0.5)), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
+        let sheet = floating(&panel, true);
+        let hold = if sheet.as_ref().is_some_and(|p| p.what == What::Switcher) { edge } else { (0.5, 0.5) };
+        let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, sheet, hold), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
         for (slot, want, anchor) in slots {
             match (slot.as_mut(), want) {
                 (Some(s), Some(p)) => {
@@ -434,6 +438,8 @@ impl Overlay {
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
+                        // Out of the bar, wherever the pill is.
+                        What::Switcher => (r.cx(), if bottom { r.bottom() } else { r.y }),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
                     };
@@ -558,6 +564,7 @@ impl Overlay {
     /// cannot travel with it: they go when it sets out, and come when it is there.
     fn pictures(&mut self, motion: Motion) {
         let list = self.wanted_pictures();
+        self.thumbs.light(self.sheet.as_ref().and_then(|s| s.page.out.lit));
         let now = Instant::now();
         let there = self.pop.as_ref().map_or(Duration::ZERO, |s| s.glass.left(now));
         let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) };

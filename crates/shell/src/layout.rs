@@ -103,6 +103,12 @@ pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let top = if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y };
     rect(x.clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN)), top.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
+/// The window switcher: in the middle of the screen's width, next to the bar and never over it. A bar that is
+/// hidden keeps its place too: it may come back any moment, and live pictures cannot travel with the glass.
+pub fn dock(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
+    let r = popover(st, ctx, rect(ctx.w / 2.0, 0.0, 0.0, 0.0), s);
+    rect(r.x.round(), r.y.round(), r.w, r.h)
+}
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
@@ -181,6 +187,24 @@ mod tests {
                                 Edge::Top => assert!(r.y >= island.bottom() + 10.0),
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn the_switcher_stands_next_to_the_bar() {
+        let sh = shared();
+        for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (1080.0, 1920.0)] {
+            let (mut ctx, mut st) = screen(w, h);
+            for edge in [Edge::Bottom, Edge::Top] {
+                st.cfg.bar.edge = edge;
+                let r = dock(&st, ctx, (900.0, 230.0));
+                assert!((r.cx() - w / 2.0).abs() <= 1.0);
+                for (_, island) in islands(&st, &sh, &mut ctx, None) {
+                    match edge {
+                        Edge::Bottom => assert!(r.bottom() + 9.0 <= island.y && r.y > h / 2.0),
+                        Edge::Top => assert!(r.y >= island.bottom() + 9.0 && r.bottom() < h / 2.0),
                     }
                 }
             }

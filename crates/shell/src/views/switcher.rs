@@ -1,26 +1,50 @@
-//! Alt+Tab: live pictures of every window, numbered, filtered by typing.
+//! Alt+Tab: a strip of live pictures next to the bar, numbered, filtered by typing.
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::config::Edge;
 use smooth_core::i18n::tr;
-use smooth_core::rect;
+use smooth_core::{rect, Rect};
 
-const PAD: f32 = 16.0;
-const HEAD: f32 = 32.0;
+const PAD: f32 = 12.0;
+/// The line with the search and the keys, and its distance from the windows.
+const FOOT: f32 = 26.0;
+const GAP: f32 = 8.0;
+/// Around a tile, inside it, and what stands under its picture.
+const AROUND: f32 = 4.0;
+const INSIDE: f32 = 6.0;
+const NAME: f32 = 38.0;
+/// A tile is no wider than this, and another row is better than one narrower than that.
+const WIDE: f32 = 244.0;
+const NARROW: f32 = 160.0;
+/// Room for the search and the keys, however few windows there are.
+const LEAST: f32 = 560.0;
 
-/// Columns and tile size for `n` windows on this screen.
+/// How tall a tile is with a picture of 16:10.
+fn tall(w: f32) -> f32 {
+    (w - 2.0 * (AROUND + INSIDE)) / 1.6 + 2.0 * AROUND + INSIDE + NAME
+}
+
+/// Columns and tile size for `n` windows on this screen: one row while the names can be read, then more.
 fn grid(n: usize, ctx: Ctx) -> (usize, f32, f32) {
     let n = n.max(1);
-    let room = (ctx.w * 0.86 - 2.0 * PAD, ctx.h * 0.74 - 2.0 * PAD);
-    let tile = |cols: usize| (room.0 / cols as f32).min(330.0).min((room.1 / n.div_ceil(cols) as f32 - HEAD) * 1.6);
-    // As big as possible while everything fits. Several ways to do that: rather wide than tall, and full rows.
-    let most = (1..=n.min(9)).map(tile).fold(0.0, f32::max);
-    let shape = |cols: usize| {
-        let rows = n.div_ceil(cols);
-        let wide = cols as f32 * most / (rows as f32 * (most / 1.6 + HEAD));
-        (wide / 2.2).ln().abs() + 0.3 * (cols * rows - n) as f32
-    };
-    let cols = (1..=n.min(9)).filter(|c| tile(*c) > most - 0.5).min_by(|a, b| shape(*a).total_cmp(&shape(*b))).unwrap_or(1);
-    (cols, most, most / 1.6 + HEAD)
+    let room = (ctx.w * 0.86 - 2.0 * PAD, ctx.h * 0.74 - 2.0 * PAD - FOOT - GAP);
+    for rows in 1..=n {
+        let cols = n.div_ceil(rows);
+        let w = (room.0 / cols as f32).min(WIDE);
+        // The last rows may be empty when they are shared out.
+        let h = n.div_ceil(cols) as f32 * tall(w);
+        if h > room.1 {
+            break;
+        }
+        if w >= NARROW {
+            return (cols, w, tall(w));
+        }
+    }
+    // Very many: as big as possible while everything fits.
+    let flat = tall(0.0);
+    let tile = |cols: usize| (room.0 / cols as f32).min((room.1 / n.div_ceil(cols) as f32 - flat) * 1.6).min(WIDE);
+    let cols = (1..=n).max_by(|a, b| tile(*a).total_cmp(&tile(*b))).unwrap_or(1);
+    (cols, tile(cols), tall(tile(cols)))
 }
 
 /// Column and row of the `i`th of `n` windows. A last row that is not full stands in the middle.
@@ -32,85 +56,156 @@ fn cell(i: usize, n: usize, cols: usize) -> (f32, f32) {
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let n = st.switch.len();
-    let filter = if st.draft(Field::Filter).is_empty() { 0.0 } else { 40.0 };
+    let least = LEAST.min(ctx.w - 24.0);
+    let frame = 2.0 * PAD + FOOT + GAP;
     if n == 0 {
-        return (380.0, 130.0 + filter);
+        return (least, 110.0 + frame);
     }
     let (cols, w, h) = grid(n, ctx);
-    ((cols as f32 * w + 2.0 * PAD).max(260.0), n.div_ceil(cols) as f32 * h + 2.0 * PAD + filter)
+    ((cols as f32 * w + 2.0 * PAD).max(least), n.div_ceil(cols) as f32 * h + frame)
 }
 
 pub fn draw(ui: &mut Ui) {
-    let (st, c) = (ui.st, ui.c);
+    let st = ui.st;
     let mut a = ui.p.area().inset(PAD, PAD);
-    if !st.draft(Field::Filter).is_empty() {
-        let mut f = a.cut_top(34.0);
-        a.cut_top(6.0);
-        ui.p.icon(g::SEARCH, f.cut_left(28.0), 14.0, c.dim);
-        ui.edit(f, Field::Filter, "", 14.0);
-    }
+    // On the side of the bar, which stays where it is while the filter changes the number of rows.
+    let line = if st.cfg.bar.edge == Edge::Bottom {
+        let line = a.cut_bottom(FOOT);
+        a.cut_bottom(GAP);
+        line
+    } else {
+        let line = a.cut_top(FOOT);
+        a.cut_top(GAP);
+        line
+    };
+    let typed = !st.draft(Field::Filter).is_empty();
     if st.switch.is_empty() {
-        return ui.empty(a, g::WINDOW, tr("No windows"), if st.draft(Field::Filter).is_empty() { "" } else { tr("Nothing matches") });
+        ui.empty(a, g::WINDOW, tr("No windows"), if typed { tr("Nothing matches") } else { "" });
+        return search(ui, line, typed);
     }
     let (cols, w, h) = grid(st.switch.len(), ui.ctx);
     let left = a.cx() - cols as f32 * w / 2.0;
+    let mut close = None;
     for (i, hwnd) in st.switch.iter().enumerate() {
         let Some(win) = st.wins.iter().find(|x| x.hwnd == *hwnd) else { continue };
-        let id = st.owner.get(hwnd).cloned().unwrap_or_default();
         let (x, y) = cell(i, st.switch.len(), cols);
-        let r = rect(left + x * w, a.y + y * h, w, h).inset(4.0, 4.0);
+        let r = rect(left + x * w, a.y + y * h, w, h).inset(AROUND, AROUND);
         let on = i == st.selected;
+        // Digits belong to the filter once there is one.
+        let corner = tile(ui, win, r, on, (i < 9 && !typed).then_some(i + 1));
         if on {
-            ui.out.ring = Some((r, 16.0));
+            close = Some((corner, win));
         }
-        let s = ui.spot(r, &win.title, 16.0, Act::Window(*hwnd));
-        s.role = Role::Radio(on);
-        s.glow = None;
-        let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
-        ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
-        t.cut_left(7.0);
-        if i < 9 {
-            ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
-        }
-        ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
-        let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
-        ui.p.fill(shot, 11.0, c.card);
-        if win.minimized {
-            // The window manager keeps the last picture of it, which covers this. One that was never open has none.
-            ui.picture(&IconRef::App(id), shot.center(48.0, 48.0));
-        }
-        ui.out.thumbs.push((*hwnd, shot));
     }
+    // After all windows, so that they are the first spots, in their order.
+    if let Some((r, win)) = close {
+        ui.icon_button(r, g::CLOSE, &format!("{} {}", tr("Close"), win.title), Act::CloseWindow(win.hwnd));
+    }
+    search(ui, line, typed);
+}
+
+/// One window. Returns the corner for its number, where the chosen one has a button instead: nothing of ours
+/// can lie over a live picture.
+fn tile(ui: &mut Ui, win: &smooth_platform::wins::Win, r: Rect, on: bool, number: Option<usize>) -> Rect {
+    let (st, c) = (ui.st, ui.c);
+    let id = st.owner.get(&win.hwnd).cloned().unwrap_or_default();
+    if on {
+        ui.p.fill(r, 16.0, c.card);
+        ui.out.ring = Some((r, 16.0));
+        ui.out.lit = Some(win.hwnd);
+    }
+    let s = ui.spot(r, &win.title, 16.0, Act::Window(win.hwnd));
+    s.role = Role::Radio(on);
+    s.glow = None;
+
+    let mut a = r.inset(INSIDE, 0.0);
+    a.cut_top(INSIDE);
+    let mut name = a.cut_bottom(NAME);
+    ui.p.fill(a, 11.0, c.card);
+    // Of a minimized window the window manager keeps the last picture. Nothing goes below it: a dimmed one lets it through.
+    ui.out.thumbs.push((win.hwnd, a));
+
+    name.cut_left(3.0);
+    ui.picture(&IconRef::App(id.clone()), name.cut_left(18.0).center(18.0, 18.0));
+    name.cut_left(8.0);
+    let corner = name.cut_right(22.0).center(22.0, 22.0);
+    name.cut_right(4.0);
+    if let Some(n) = number.filter(|_| !on) {
+        let key = corner.center(18.0, 18.0);
+        ui.p.fill(key, 6.0, c.track);
+        ui.center(&n.to_string(), key, 11.0, 600, c.dim);
+    }
+    ui.text(&win.title, rect(name.x, name.y + 3.0, name.w, 17.0), 12.0, 600, if on { c.text } else { c.dim });
+    let app = st.app_name(&id);
+    let sub = if win.minimized { format!("{app} · {}", tr("minimized")) } else { app };
+    ui.text(&sub, rect(name.x, name.y + 19.0, name.w, 15.0), 11.0, 400, if on { c.dim } else { c.faint });
+    corner
+}
+
+/// What was typed, and the keys that do something, as many as there is room for.
+fn search(ui: &mut Ui, mut a: Rect, typed: bool) {
+    let c = ui.c;
+    a = a.inset(6.0, 0.0);
+    let mut keys = vec![("Tab", tr("Choose")), ("1 – 9", tr("Jump")), ("Del", tr("Close")), ("Esc", tr("Cancel"))];
+    if typed {
+        keys.remove(1);
+    }
+    let hint = tr("Type to find a window");
+    let least = ui.p.measure(hint, 13.0, 400) + 40.0;
+    let wide = |ui: &Ui, k: &(&str, &str)| (ui.p.measure(k.0, 11.0, 600) + 12.0, ui.p.measure(k.1, 11.5, 400) + 4.0);
+    for k in keys.iter().rev() {
+        let (key, what) = wide(ui, k);
+        if a.w - (key + 6.0 + what + 10.0) < least {
+            break;
+        }
+        ui.text(k.1, a.cut_right(what), 11.5, 400, c.faint);
+        a.cut_right(6.0);
+        let r = a.cut_right(key).center(key, 20.0);
+        ui.p.fill(r, 6.0, c.track);
+        ui.center(k.0, r, 11.0, 600, c.dim);
+        a.cut_right(10.0);
+    }
+    ui.p.icon(g::SEARCH, a.cut_left(18.0), 13.0, c.dim);
+    a.cut_left(8.0);
+    ui.edit(a, Field::Filter, hint, 13.0);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn minimized_windows_have_a_picture_too() {
+    fn shown(list: &[isize]) -> State {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        for hwnd in list {
+            st.wins.push(smooth_platform::wins::Win { hwnd: *hwnd, title: "Files".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized: hwnd % 2 == 0, monitor: 0 });
+            st.switch.push(*hwnd);
+        }
+        st
+    }
+    fn drawn(st: &State) -> Out {
         use windows::Win32::System::WinRT::*;
         // The compositor wants one on its thread.
         let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
         let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        let mut st = State::new(Default::default(), look);
-        for (hwnd, minimized) in [(1, false), (2, true)] {
-            st.wins.push(smooth_platform::wins::Win { hwnd, title: "Files".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized, monitor: 0 });
-            st.switch.push(hwnd);
-        }
         let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
-        let (w, h) = size(&st, ctx);
-        let mut shown = vec![];
+        let (w, h) = size(st, ctx);
+        let mut out = Out::default();
         let gfx = smooth_compose::Gfx::new().unwrap();
         gfx.offscreen(w.ceil() as u32, h.ceil() as u32, 1.0, |p| {
             p.inner(rect(0.0, 0.0, w, h), |p| {
-                let mut ui = Ui::new(p, &st, ctx);
+                let mut ui = Ui::new(p, st, ctx);
                 draw(&mut ui);
-                shown = ui.out.thumbs.iter().map(|t| t.0).collect();
+                out = ui.out;
             })
         })
         .unwrap();
-        assert_eq!(shown, [1, 2]);
+        out
+    }
+
+    #[test]
+    fn minimized_windows_have_a_picture_too() {
+        let out = drawn(&shown(&[1, 2]));
+        assert_eq!(out.thumbs.iter().map(|t| t.0).collect::<Vec<_>>(), [1, 2]);
     }
 
     #[test]
@@ -134,10 +229,33 @@ mod tests {
     }
 
     #[test]
-    fn wide_rather_than_tall() {
+    fn one_row_until_the_names_get_too_short() {
         let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
-        let cols = |n| grid(n, ctx).0;
-        assert_eq!((cols(1), cols(2), cols(3), cols(4)), (1, 2, 3, 2));
-        assert_eq!((cols(5), cols(6), cols(7), cols(8), cols(9)), (3, 3, 4, 4, 3));
+        for n in 1..=10 {
+            assert_eq!(grid(n, ctx).0, n);
+        }
+        assert_eq!(grid(3, ctx).1, WIDE);
+        assert_eq!(grid(11, ctx).0, 6);
+        assert!(grid(24, ctx).1 >= NARROW);
+    }
+
+    #[test]
+    fn the_windows_come_before_the_button_that_closes_one() {
+        let mut st = shown(&[1, 2, 3]);
+        for (selected, edge) in [(0, Edge::Bottom), (2, Edge::Top)] {
+            (st.selected, st.cfg.bar.edge) = (selected, edge);
+            let out = drawn(&st);
+            let acts: Vec<_> = out
+                .spots
+                .iter()
+                .map(|s| match s.act {
+                    Act::Window(h) => h,
+                    Act::CloseWindow(h) => -h,
+                    _ => 0,
+                })
+                .collect();
+            assert_eq!(acts, [1, 2, 3, -(selected as isize + 1)]);
+            assert_eq!(out.lit, Some(selected as isize + 1));
+        }
     }
 }

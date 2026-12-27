@@ -147,6 +147,20 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "switcher" => What::Switcher,
+        "switcher-top" => {
+            st.cfg.bar.edge = smooth_core::config::Edge::Top;
+            What::Switcher
+        }
+        "switcher-search" => {
+            st.drafts.insert(Field::Filter, TextBox::new("re"));
+            st.switch.truncate(3);
+            What::Switcher
+        }
+        "switcher-none" => {
+            st.drafts.insert(Field::Filter, TextBox::new("zebra"));
+            st.switch.clear();
+            What::Switcher
+        }
         "windows" => What::Windows("Notes".into()),
         "media-preview" | "media-paused" => {
             let id = "MSEdge";
@@ -428,8 +442,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some(r) = out.caret {
             p.fill(r, 0.8, st.pal.accent);
         }
-        for (_, r) in &out.thumbs {
-            p.fill_gradient(*r, 9.0, &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
+        for (h, r) in &out.thumbs {
+            let o = if out.lit.is_none_or(|l| l == *h) { 1.0 } else { smooth_compose::thumbs::BACK };
+            p.fill_gradient(*r, 9.0, &[(0.0, rgb(0x2b3350).alpha(o)), (1.0, rgb(0x10131f).alpha(o))], false);
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
