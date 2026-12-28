@@ -7,8 +7,9 @@ those who use Smooth: what they will notice, in plain words.
 
 ### New
 
-- The pill can show weather, date and time instead of the greeting: Settings → Bar → The pill at rest. Network, sound and battery
-  then have an island to themselves, and notifications still come out of the pill.
+- You choose what the pill shows while nothing is going on: the greeting, your own words, weather and time, only a dot, or nothing,
+  and then it leaves the bar until there is something to show. See Settings → Bar → The pill at rest.
+- With weather and time in the pill, network, sound and battery have an island to themselves.
 
 ## 0.6.0
 

@@ -3,6 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::config::AtRest;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
@@ -112,6 +113,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![line(smooth_core::i18n::AUTO, tr("Auto"))];
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
+        }
+        Menu::AtRest => {
+            let now = st.cfg.bar.at_rest;
+            let line = |(which, label): (AtRest, &'static str)| i(if now == which { g::CHECK } else { NONE }, label, Act::Set(std::rc::Rc::new(move |c| c.bar.at_rest = which)));
+            super::settings::at_rest().map(line).into()
         }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),

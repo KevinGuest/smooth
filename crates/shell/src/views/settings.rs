@@ -177,6 +177,10 @@ macro_rules! picks {
     };
 }
 
+/// The ways of the pill to rest, with their names.
+pub fn at_rest() -> [(AtRest, &'static str); 5] {
+    [(AtRest::Greeting, tr("Greeting")), (AtRest::Words, tr("Your own words")), (AtRest::Clock, tr("Weather and time")), (AtRest::Dot, tr("Only a dot")), (AtRest::Nothing, tr("Nothing"))]
+}
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
@@ -266,11 +270,18 @@ fn rows(l: &mut List, p: Page) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
-            l.pick(
-                tr("The pill at rest"),
-                tr("Weather and time then leave the status island"),
-                picks!(cfg.bar.at_rest, bar.at_rest; tr("Greeting") => AtRest::Greeting, tr("Weather and time") => AtRest::Clock),
-            );
+            let rests = at_rest();
+            let widest = rests.iter().map(|r| l.ui.p.measure(r.1, 13.0, 600)).fold(0.0, f32::max);
+            let label = rests.iter().find(|r| r.0 == cfg.bar.at_rest).map_or("", |r| r.1);
+            let about = match cfg.bar.at_rest {
+                AtRest::Clock => tr("Weather and time then leave the status island"),
+                AtRest::Nothing => tr("It comes back for music, timers and notifications"),
+                _ => tr("What it shows while nothing is going on"),
+            };
+            l.select(tr("The pill at rest"), about, label, widest, Menu::AtRest);
+            if cfg.bar.at_rest == AtRest::Words {
+                l.field(tr("Your own words"), tr("Without any, it greets you"), Field::PillText, &super::bar::greeting(st));
+            }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }

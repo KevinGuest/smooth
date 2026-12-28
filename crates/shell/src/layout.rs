@@ -21,6 +21,10 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    // A panel that grows out of the pill brings it back while it is open.
+    if st.pill_away() && grown.is_none_or(|g| g.0 != Island::Pill) {
+        items.retain(|i| i.kind != Island::Pill);
+    }
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
     loop {
@@ -156,6 +160,36 @@ mod tests {
         st.cfg.bar.at_rest = AtRest::Clock;
         assert!(width(&st, Island::Status) < whole - 60.0);
         assert_ne!(width(&st, Island::Pill), greeting);
+    }
+
+    #[test]
+    fn the_pill_can_rest_in_other_ways() {
+        use smooth_core::config::AtRest;
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        (st.track, st.timer, st.code, st.toast, st.agents) = (None, None, None, None, None);
+        st.events.clear();
+        st.own.clear();
+        assert_eq!(st.pill(), crate::state::Pill::Idle);
+        let width = |st: &State| bar::size(st, &sh, ctx, Island::Pill).0;
+        let greeting = width(&st);
+        // Without words of your own it still greets, and long ones end somewhere.
+        st.cfg.bar.at_rest = AtRest::Words;
+        assert_eq!(width(&st), greeting);
+        st.cfg.bar.pill_text = "Hi".into();
+        assert!(width(&st) < greeting);
+        st.cfg.bar.pill_text = "word ".repeat(200);
+        assert!(width(&st) < 400.0);
+        st.cfg.bar.at_rest = AtRest::Dot;
+        assert_eq!(width(&st), bar::PILL_H);
+
+        st.cfg.bar.at_rest = AtRest::Nothing;
+        let mut shown = |st: &State, grown| islands(st, &sh, &mut ctx, grown).iter().any(|i| i.0 == Island::Pill);
+        assert!(!shown(&st, None));
+        assert!(!shown(&st, Some((Island::Status, (384.0, 500.0)))));
+        assert!(shown(&st, Some((Island::Pill, (456.0, 700.0)))));
+        st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
+        assert!(shown(&st, None));
     }
 
     #[test]

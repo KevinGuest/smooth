@@ -14,6 +14,8 @@ use smooth_core::{rect, Rect};
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
+/// The most room for words in the resting pill.
+const WORDS_W: f32 = 320.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
 /// The picture of a screenshot in the pill.
@@ -79,6 +81,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
+            Island::Pill if st.cfg.bar.at_rest == AtRest::Dot && st.pill() == Pill::Idle => Some(s.label.clone()),
             _ => None,
         };
     }
@@ -301,7 +304,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            let clock = st.cfg.bar.at_rest == AtRest::Greeting;
+            let clock = st.cfg.bar.at_rest != AtRest::Clock;
             if let Some(w) = st.weather.as_ref().filter(|_| clock) {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
                     weather(f, st, w);
@@ -590,11 +593,17 @@ fn pill(f: &mut Flow, st: &State) {
             date_and_time(f, st);
             f.gap(18.0);
         }
+        Pill::Idle if st.cfg.bar.at_rest == AtRest::Dot => f.add(PILL_H, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent)),
         Pill::Idle => {
+            let text = match st.cfg.bar.pill_text.trim() {
+                own if st.cfg.bar.at_rest == AtRest::Words && !own.is_empty() => own.into(),
+                _ => greeting(st),
+            };
+            let w = f.sh.measure(&text, 13.5, 600, None).0.ceil() + 1.0;
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
             f.gap(9.0);
-            f.text(&greeting(st), 13.5, 600, c.text);
+            f.add(w.min(WORDS_W), |ui, r| ui.text(&text, r, 13.5, 600, c.text));
             f.gap(20.0);
         }
         Pill::Agents => {

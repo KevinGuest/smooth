@@ -68,6 +68,8 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// What the pill shows at rest.
+    AtRest,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -112,6 +114,8 @@ pub enum Field {
     /// A file or address with limits.
     Limits,
     Name,
+    /// What the pill says at rest.
+    PillText,
     Font,
     Filter,
     /// The search in what was copied.
@@ -612,12 +616,16 @@ impl State {
             Pill::Next(start, title.into())
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() && self.cfg.bar.at_rest == AtRest::Greeting {
+        } else if self.track.is_some() && self.cfg.bar.at_rest != AtRest::Clock {
             // Paused music does not cover the clock.
             Pill::Media
         } else {
             Pill::Idle
         }
+    }
+    /// Whether the pill stays off the bar, as it has nothing to show.
+    pub fn pill_away(&self) -> bool {
+        self.cfg.bar.at_rest == AtRest::Nothing && self.pill() == Pill::Idle
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {

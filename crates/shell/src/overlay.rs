@@ -617,6 +617,12 @@ impl Overlay {
         }
     }
 
+    /// The pill, or its place in the middle of the bar while it is not there.
+    pub fn anchor(&self, st: &State) -> Rect {
+        let y = if st.cfg.bar.edge == Edge::Bottom { self.ctx.h - layout::MARGIN } else { layout::MARGIN };
+        self.island(Island::Pill).unwrap_or(rect(self.ctx.w / 2.0, y, 0.0, 0.0))
+    }
+
     /// The part between the middle of an island and the edge of the screen. It belongs to the island
     /// too: the edge is easy to hit, and the pointer is there when it has called the bar. The button for the
     /// desktop has all of its corner.

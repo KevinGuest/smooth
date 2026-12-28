@@ -23,7 +23,8 @@ choice!(
 );
 choice!(
     /// What the pill shows while nothing is going on. `Clock`: weather, date and time, which then leave the status island.
-    AtRest { Greeting, Clock }
+    /// `Nothing`: the pill is not on the bar until there is something to show.
+    AtRest { Greeting, Words, Clock, Dot, Nothing }
 );
 choice!(
     /// When the bar leaves by itself.
@@ -203,6 +204,8 @@ pub struct Bar {
     pub middle_click_closes: bool,
     pub labels: bool,
     pub at_rest: AtRest,
+    /// For `AtRest::Words`. Empty: the greeting.
+    pub pill_text: String,
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
@@ -356,6 +359,7 @@ impl Default for Bar {
             middle_click_closes: false,
             labels: true,
             at_rest: AtRest::Greeting,
+            pill_text: String::new(),
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],
@@ -494,6 +498,14 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn the_pill_at_rest_is_kept() {
+        let mut c = Config::default();
+        assert_eq!(c.bar.at_rest, AtRest::Greeting);
+        (c.bar.at_rest, c.bar.pill_text) = (AtRest::Words, "Back at two".into());
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 
     #[test]
