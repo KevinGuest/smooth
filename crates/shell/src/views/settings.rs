@@ -266,6 +266,11 @@ fn rows(l: &mut List, p: Page) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
+            l.pick(
+                tr("The pill at rest"),
+                tr("Weather and time then leave the status island"),
+                picks!(cfg.bar.at_rest, bar.at_rest; tr("Greeting") => AtRest::Greeting, tr("Weather and time") => AtRest::Clock),
+            );
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }

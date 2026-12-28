@@ -555,3 +555,7 @@ km/h = km/h
 10 s = 10 giây
 20 s = 20 giây
 Auto = Tự động
+The pill at rest = Nút trung tâm khi nghỉ
+Weather and time then leave the status island = Thời tiết và giờ khi đó rời đảo trạng thái
+Greeting = Lời chào
+Weather and time = Thời tiết và giờ

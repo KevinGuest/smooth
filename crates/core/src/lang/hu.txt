@@ -552,3 +552,7 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+The pill at rest = A pirula nyugalomban
+Weather and time then leave the status island = Az időjárás és az idő ekkor kikerül az állapotszigetről
+Greeting = Köszöntés
+Weather and time = Időjárás és idő

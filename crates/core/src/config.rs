@@ -22,6 +22,10 @@ choice!(
     AppsOn { Everywhere, MainAndOwn, Own }
 );
 choice!(
+    /// What the pill shows while nothing is going on. `Clock`: weather, date and time, which then leave the status island.
+    AtRest { Greeting, Clock }
+);
+choice!(
     /// When the bar leaves by itself.
     Hide { Never, Covered, Always }
 );
@@ -198,6 +202,7 @@ pub struct Bar {
     pub magnify: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
+    pub at_rest: AtRest,
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
@@ -350,6 +355,7 @@ impl Default for Bar {
             magnify: true,
             middle_click_closes: false,
             labels: true,
+            at_rest: AtRest::Greeting,
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],

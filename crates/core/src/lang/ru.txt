@@ -551,3 +551,7 @@ km/h = км/ч
 10 s = 10 с
 20 s = 20 с
 Auto = Авто
+The pill at rest = Капсула в покое
+Weather and time then leave the status island = Погода и время тогда уходят из островка состояния
+Greeting = Приветствие
+Weather and time = Погода и время

@@ -553,3 +553,7 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+The pill at rest = 대기 중인 캡슐
+Weather and time then leave the status island = 날씨와 시간이 상태 섬에서 옮겨집니다
+Greeting = 인사말
+Weather and time = 날씨와 시간

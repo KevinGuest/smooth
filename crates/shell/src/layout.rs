@@ -146,6 +146,19 @@ mod tests {
     }
 
     #[test]
+    fn the_clock_moves_from_the_status_island_to_the_pill() {
+        use smooth_core::config::AtRest;
+        let sh = shared();
+        let (ctx, mut st) = screen(1920.0, 1080.0);
+        let width = |st: &State, i| bar::size(st, &sh, ctx, i).0;
+        let whole = width(&st, Island::Status);
+        let greeting = width(&st, Island::Pill);
+        st.cfg.bar.at_rest = AtRest::Clock;
+        assert!(width(&st, Island::Status) < whole - 60.0);
+        assert_ne!(width(&st, Island::Pill), greeting);
+    }
+
+    #[test]
     fn neighbours_make_room_for_an_open_panel() {
         let sh = shared();
         for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1366.0, 768.0), (1080.0, 1920.0)] {

@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
+use smooth_core::config::{Ai, AtRest, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
@@ -102,8 +102,26 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Pill if st.cfg.bar.at_rest == AtRest::Clock => moment(st),
         _ => String::new(),
     }
+}
+
+/// The date and the time, in words.
+fn moment(st: &State) -> String {
+    smooth_core::i18n::long_date(Date::of(st.now)) + ", " + &st.clock(minutes(st.now))
+}
+fn weather(f: &mut Flow, st: &State, w: &smooth_core::feeds::Weather) {
+    let c = f.c;
+    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+    f.gap(5.0);
+    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+}
+fn date_and_time(f: &mut Flow, st: &State) {
+    let (c, day) = (f.c, Date::of(st.now));
+    f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+    f.gap(7.0);
+    f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
 }
 
 /// Islands that are one big button: what they are called and what they open.
@@ -283,11 +301,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            if let Some(w) = &st.weather {
+            let clock = st.cfg.bar.at_rest == AtRest::Greeting;
+            if let Some(w) = st.weather.as_ref().filter(|_| clock) {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
-                    f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                    weather(f, st, w);
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
@@ -310,12 +327,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
-            });
+            if clock {
+                chunk(f, tr("Home"), moment(st), Act::Toggle(What::Home), &mut |f| {
+                    date_and_time(f, st);
+                });
+            }
             f.gap(6.0);
             return;
         }
@@ -554,7 +570,26 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
-    match st.pill() {
+    let now = st.pill();
+    // What stays for a while leaves room for the time, as it is nowhere else on the bar then.
+    let time = st.cfg.bar.at_rest == AtRest::Clock && matches!(now, Pill::Agents | Pill::Media | Pill::Timer | Pill::Code | Pill::Next(..));
+    match now {
+        Pill::Idle if st.cfg.bar.at_rest == AtRest::Clock => {
+            f.gap(16.0);
+            if let Some(w) = &st.weather {
+                let from = f.x;
+                weather(f, st, w);
+                let r = rect(from - 9.0, 6.0, f.x - from + 18.0, f.h - 12.0);
+                if let Some(ui) = &mut f.ui {
+                    let s = ui.spot(r, tr("Weather"), 16.0, Act::Toggle(What::Weather));
+                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    s.detail = degrees(st, w.temp);
+                }
+                f.gap(18.0);
+            }
+            date_and_time(f, st);
+            f.gap(18.0);
+        }
         Pill::Idle => {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
@@ -729,6 +764,10 @@ fn pill(f: &mut Flow, st: &State) {
             f.text(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, 12.5, 400, c.dim);
             f.gap(18.0);
         }
+    }
+    if time {
+        f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+        f.gap(18.0);
     }
 }
 

@@ -552,3 +552,7 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+The pill at rest = Die Pille im Ruhezustand
+Weather and time then leave the status island = Wetter und Uhrzeit verlassen dann die Statusinsel
+Greeting = Begrüßung
+Weather and time = Wetter und Uhrzeit

@@ -554,3 +554,7 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自动
+The pill at rest = 胶囊空闲时
+Weather and time then leave the status island = 天气和时间将移出状态组件
+Greeting = 问候语
+Weather and time = 天气和时间
