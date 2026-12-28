@@ -557,3 +557,7 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自動
+Order of the windows = ウィンドウの順序
+Drag a window in Alt+Tab to put it somewhere else = Alt+Tab でウィンドウをドラッグして並べ替えられます
+Last used = 最近使った順
+My own = 自分の順

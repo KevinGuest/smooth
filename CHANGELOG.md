@@ -5,8 +5,13 @@ those who use Smooth: what they will notice, in plain words.
 
 ## Next
 
+### New
+
+- Windows in Alt+Tab can be dragged into an order of your own. Settings → Shortcuts brings back the last used first.
+
 ### Better
 
+- Every window in Alt+Tab has a button that closes it.
 - Alt+Tab lists the windows by when you last used them. A window that stays on top, such as a video, is no longer in the way.
 - The pictures of windows are sharper.
 

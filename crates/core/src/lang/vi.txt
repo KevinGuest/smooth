@@ -558,3 +558,7 @@ km/h = km/h
 10 s = 10 giây
 20 s = 20 giây
 Auto = Tự động
+Order of the windows = Thứ tự cửa sổ
+Drag a window in Alt+Tab to put it somewhere else = Kéo cửa sổ trong Alt+Tab để đổi chỗ
+Last used = Dùng gần nhất
+My own = Của tôi

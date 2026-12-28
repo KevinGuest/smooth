@@ -557,3 +557,7 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自动
+Order of the windows = 窗口顺序
+Drag a window in Alt+Tab to put it somewhere else = 在 Alt+Tab 中拖动窗口即可调整位置
+Last used = 最近使用
+My own = 自定义

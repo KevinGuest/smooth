@@ -557,3 +557,7 @@ km/h = km/h
 10 s = 10 sn
 20 s = 20 sn
 Auto = Otomatik
+Order of the windows = Pencerelerin sırası
+Drag a window in Alt+Tab to put it somewhere else = Yerini değiştirmek için pencereyi Alt+Tab içinde sürükleyin
+Last used = Son kullanılan
+My own = Benim sıram

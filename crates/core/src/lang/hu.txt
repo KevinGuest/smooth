@@ -555,3 +555,7 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+Order of the windows = Az ablakok sorrendje
+Drag a window in Alt+Tab to put it somewhere else = Húzz egy ablakot máshová az Alt+Tab nézetben
+Last used = Utoljára használt
+My own = Saját

@@ -554,3 +554,7 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Order of the windows = Ordine delle finestre
+Drag a window in Alt+Tab to put it somewhere else = Trascina una finestra in Alt+Tab per spostarla
+Last used = Ultimo uso
+My own = Il mio

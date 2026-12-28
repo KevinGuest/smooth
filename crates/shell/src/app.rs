@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, SwitchOrder, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
@@ -217,6 +217,8 @@ pub struct App {
     /// The windows by when they were used, the last one first. Also those that are in no list right now, because they
     /// are on another virtual desktop.
     pub recent: Vec<isize>,
+    /// The windows as the user has arranged them in Alt+Tab. Kept while Smooth runs: a window has no name that lasts longer.
+    pub arranged: Vec<isize>,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
@@ -323,6 +325,7 @@ impl App {
             starting: vec![],
             switch_all: vec![],
             recent: vec![],
+            arranged: vec![],
             pasting: None,
             flight: None,
             shots: Default::default(),
@@ -1447,6 +1450,7 @@ impl App {
             self.dirty |= topic::VIEW;
         }
         self.recent.retain(|h| wins::exists(*h));
+        self.arranged.retain(|h| wins::exists(*h));
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
         if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
@@ -2155,6 +2159,9 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if now.general.alt_tab_order == SwitchOrder::Used {
+            self.arranged.clear();
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();

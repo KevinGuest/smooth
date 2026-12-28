@@ -554,3 +554,7 @@ km/h = км/ч
 10 s = 10 с
 20 s = 20 с
 Auto = Авто
+Order of the windows = Порядок окон
+Drag a window in Alt+Tab to put it somewhere else = Перетащите окно в Alt+Tab на другое место
+Last used = По использованию
+My own = Свой

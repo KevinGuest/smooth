@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::{Bar, Island};
+use smooth_core::config::{Bar, Island, SwitchOrder};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
@@ -41,6 +41,8 @@ pub enum Grab {
     Island(Island),
     /// A window hanging on the pointer by its picture.
     Window,
+    /// A window being moved to another place in the switcher.
+    Tile(isize),
 }
 
 /// Pointer travel that turns a click into a drag.
@@ -49,6 +51,7 @@ const ISLAND_DRAG: f32 = 9.0;
 const TAKE_DRAG: f32 = 6.0;
 /// A click on a preview may be a hurried one.
 const WINDOW_DRAG: f32 = 14.0;
+const TILE_DRAG: f32 = 14.0;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
 
@@ -147,6 +150,13 @@ impl App {
                         self.grab = Grab::Island(i);
                         self.drag_island(n, i, x);
                     }
+                    (Slot::Sheet, None) if far > TILE_DRAG && self.panel() == Some(&What::Switcher) && self.st.draft(Field::Filter).is_empty() => {
+                        let place = *place;
+                        let Some(Act::Window(win)) = self.screens[n].spot(Slot::Sheet, place).map(|s| s.0.act.clone()) else { return };
+                        self.feel(n, Slot::Sheet, place, None);
+                        self.grab = Grab::Tile(win);
+                        self.drag_tile(n, win, x, y);
+                    }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
                         let Some((Act::Window(win), r)) = self.screens[n].spot(Slot::Pop, place).map(|(s, r)| (s.act.clone(), r)) else { return };
@@ -175,6 +185,10 @@ impl App {
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
+            }
+            Grab::Tile(win) => {
+                let win = *win;
+                self.drag_tile(n, win, x, y);
             }
             Grab::Window => {}
         }
@@ -258,7 +272,7 @@ impl App {
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
         // Pointing chooses in the switcher only after the cursor has moved.
-        if let (Some(What::Switcher), Some(Act::Window(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
+        if let (Some(What::Switcher), Some(Act::Window(w) | Act::CloseWindow(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
             if self.switch_cursor.is_none() {
                 if let Some(i) = self.st.switch.iter().position(|x| x == w).filter(|i| *i != self.st.selected) {
                     self.st.selected = i;
@@ -511,7 +525,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Text(..) => {}
+            Grab::Text(..) | Grab::Tile(_) => {}
         }
     }
 
@@ -588,6 +602,25 @@ impl App {
         if pins != self.st.pins() {
             self.set(|c| c.bar.pins = Some(pins));
         }
+    }
+    /// A window in the switcher takes the place it is dragged over, and the others make room. From then on the order is the user's.
+    fn drag_tile(&mut self, n: usize, win: isize, x: f32, y: f32) {
+        let Some(s) = self.screens[n].surface(Slot::Sheet).filter(|s| s.what == What::Switcher) else { return };
+        let over = s.page.out.spots.iter().find_map(|p| match p.act {
+            Act::Window(w) if p.r.offset(s.rect.x, s.rect.y).contains(x, y) => Some(w),
+            _ => None,
+        });
+        let place = |h: isize| self.st.switch.iter().position(|w| *w == h);
+        let (Some(from), Some(to)) = (place(win), over.and_then(place)) else { return };
+        if from == to {
+            return;
+        }
+        move_item(&mut self.st.switch, from, to);
+        self.st.selected = to;
+        self.switch_all = self.st.switch.clone();
+        self.arranged = self.switch_all.clone();
+        self.set(|c| c.general.alt_tab_order = SwitchOrder::Own);
+        self.dirty |= topic::VIEW;
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
         self.shown.held = Some((i, x));
@@ -1079,14 +1112,23 @@ impl App {
                 if self.st.switch.is_empty() {
                     self.windows();
                     let stacked: Vec<isize> = self.st.wins.iter().map(|w| w.hwnd).collect();
-                    self.switch_all = smooth_core::tasks::by_use(&stacked, &self.recent);
+                    let used = smooth_core::tasks::by_use(&stacked, &self.recent);
+                    self.switch_all = match self.st.cfg.general.alt_tab_order {
+                        SwitchOrder::Used => used.clone(),
+                        SwitchOrder::Own => {
+                            self.arranged = smooth_core::tasks::by_hand(&used, &self.arranged);
+                            self.arranged.clone()
+                        }
+                    };
                     self.st.switch = self.switch_all.clone();
-                    self.st.selected = 0;
+                    self.st.selected = smooth_core::tasks::first_choice(&self.st.switch, &used, back);
                     self.st.drafts.remove(&Field::Filter);
                     // A quick press switches at once, without showing anything.
                     self.after(Tick::Switcher, 90);
+                    self.dirty |= topic::VIEW;
+                } else {
+                    self.choose(if back { -1 } else { 1 });
                 }
-                self.choose(if back { -1 } else { 1 });
             }
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),

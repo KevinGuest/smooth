@@ -85,7 +85,7 @@ pub fn draw(ui: &mut Ui) {
     }
     let (cols, w, h) = grid(st.switch.len(), ui.ctx);
     let left = a.cx() - cols as f32 * w / 2.0;
-    let mut close = None;
+    let mut close = vec![];
     for (i, hwnd) in st.switch.iter().enumerate() {
         let Some(win) = st.wins.iter().find(|x| x.hwnd == *hwnd) else { continue };
         let (x, y) = cell(i, st.switch.len(), cols);
@@ -93,19 +93,17 @@ pub fn draw(ui: &mut Ui) {
         let on = i == st.selected;
         // Digits belong to the filter once there is one.
         let corner = tile(ui, win, r, on, (i < 9 && !typed).then_some(i + 1));
-        if on {
-            close = Some((corner, win));
-        }
+        close.push((corner, win));
     }
     // After all windows, so that they are the first spots, in their order.
-    if let Some((r, win)) = close {
+    for (r, win) in close {
         ui.icon_button(r, g::CLOSE, &format!("{} {}", tr("Close"), win.title), Act::CloseWindow(win.hwnd));
     }
     search(ui, line, typed);
 }
 
-/// One window. Returns the corner for its number, where the chosen one has a button instead: nothing of ours
-/// can lie over a live picture.
+/// One window. Returns the place of the button that closes it. That is below the picture: nothing of ours can lie over
+/// a live one.
 fn tile(ui: &mut Ui, win: &smooth_platform::wins::Win, r: Rect, on: bool, number: Option<usize>) -> Rect {
     let (st, c) = (ui.st, ui.c);
     let id = st.owner.get(&win.hwnd).cloned().unwrap_or_default();
@@ -128,12 +126,13 @@ fn tile(ui: &mut Ui, win: &smooth_platform::wins::Win, r: Rect, on: bool, number
     name.cut_left(3.0);
     ui.picture(&IconRef::App(id.clone()), name.cut_left(18.0).center(18.0, 18.0));
     name.cut_left(8.0);
-    let corner = name.cut_right(22.0).center(22.0, 22.0);
+    let mut side = name.cut_right(22.0);
     name.cut_right(4.0);
-    if let Some(n) = number.filter(|_| !on) {
-        let key = corner.center(18.0, 18.0);
-        ui.p.fill(key, 6.0, c.track);
-        ui.center(&n.to_string(), key, 11.0, 600, c.dim);
+    let corner = side.cut_top(20.0).center(20.0, 20.0);
+    if let Some(n) = number {
+        let key = side.center(16.0, 15.0);
+        ui.p.fill(key, 5.0, c.track);
+        ui.center(&n.to_string(), key, 10.5, 600, c.dim);
     }
     ui.text(&win.title, rect(name.x, name.y + 3.0, name.w, 17.0), 12.0, 600, if on { c.text } else { c.dim });
     let app = st.app_name(&id);
@@ -240,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn the_windows_come_before_the_button_that_closes_one() {
+    fn the_windows_come_before_the_buttons_that_close_them() {
         let mut st = shown(&[1, 2, 3]);
         for (selected, edge) in [(0, Edge::Bottom), (2, Edge::Top)] {
             (st.selected, st.cfg.bar.edge) = (selected, edge);
@@ -254,7 +253,7 @@ mod tests {
                     _ => 0,
                 })
                 .collect();
-            assert_eq!(acts, [1, 2, 3, -(selected as isize + 1)]);
+            assert_eq!(acts, [1, 2, 3, -1, -2, -3]);
             assert_eq!(out.lit, Some(selected as isize + 1));
         }
     }

@@ -60,6 +60,24 @@ pub fn by_use(windows: &[isize], recent: &[isize]) -> Vec<isize> {
     out
 }
 
+/// The windows for Alt+Tab as the user has arranged them. `windows` come by use; those not arranged yet go to the end.
+pub fn by_hand(windows: &[isize], arranged: &[isize]) -> Vec<isize> {
+    let mut out: Vec<isize> = arranged.iter().copied().filter(|h| windows.contains(h)).collect();
+    out.extend(windows.iter().filter(|h| !arranged.contains(h)));
+    out
+}
+
+/// Which window of `list` the first press of Alt+Tab chooses: the one used before this one, wherever it stands, or with
+/// Shift the one to the left of this one. `used` are the same windows, the last used first.
+pub fn first_choice(list: &[isize], used: &[isize], back: bool) -> usize {
+    let place = |h: Option<&isize>| h.and_then(|h| list.iter().position(|x| x == h)).unwrap_or(0);
+    if back {
+        (place(used.first()) + list.len().max(1) - 1) % list.len().max(1)
+    } else {
+        place(used.get(1).or(used.first()))
+    }
+}
+
 /// Takes the windows that are gone out of the list of Alt+Tab, and gives the place of the chosen one afterwards. If that is
 /// gone too, it is the one that moved up into its place.
 pub fn without_gone(list: &mut Vec<isize>, chosen: usize, exists: impl Fn(isize) -> bool) -> usize {
@@ -195,6 +213,23 @@ mod tests {
     }
     fn ids(t: &[Task]) -> String {
         t.iter().map(|t| t.id.as_str()).collect()
+    }
+    #[test]
+    fn windows_stay_where_they_were_put_in_alt_tab() {
+        assert_eq!(by_hand(&[1, 2, 3], &[]), [1, 2, 3]);
+        // 9 has closed, 4 is new.
+        let list = by_hand(&[4, 1, 2, 3], &[3, 9, 1, 2]);
+        assert_eq!(list, [3, 1, 2, 4]);
+        // From 4 a quick press goes back to 1, and the next press goes on from there.
+        assert_eq!(first_choice(&list, &[4, 1, 2, 3], false), 1);
+        assert_eq!(first_choice(&list, &[3, 1, 2, 4], true), 3);
+    }
+    #[test]
+    fn the_first_press_goes_to_the_window_before() {
+        let v = [1, 2, 3];
+        assert_eq!((first_choice(&v, &v, false), first_choice(&v, &v, true)), (1, 2));
+        assert_eq!((first_choice(&[1], &[1], false), first_choice(&[1], &[1], true)), (0, 0));
+        assert_eq!((first_choice(&[], &[], false), first_choice(&[], &[], true)), (0, 0));
     }
     #[test]
     fn steam_shortcuts_can_have_different_titles() {
