@@ -179,20 +179,30 @@ macro_rules! picks {
 
 pub fn island_name(i: Island) -> &'static str {
     match i {
-        Island::Status => tr("Clock and status"),
+        Island::Status => tr("Network and sound"),
+        Island::Clock => tr("Clock and weather"),
         Island::Tray => tr("Tray icons"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
         Island::Disk => tr("Disks"),
-        Island::Network => tr("Network"),
+        Island::Network => tr("Network speed"),
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
     }
+}
+
+/// The switches for the islands of the main screen, or of the others.
+fn islands(l: &mut List, cfg: &Config, main: bool) {
+    let on = |i: &Island| (if main { &cfg.bar.order } else { &cfg.bar.others }).contains(i);
+    for i in Island::ALL.iter().copied().filter(|i| cfg.bar.can_go(main, *i)) {
+        l.switch(island_name(i), "", on(&i), Act::Set(Rc::new(move |c| c.bar.toggle(main, i))));
+    }
+    l.button(if cfg.bar.tray_pins.is_empty() { tr("Tray icons") } else { tr("Which tray icons") }, "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
 }
 
 fn rows(l: &mut List, p: Page) {
@@ -266,19 +276,13 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
-            l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
-                let on = cfg.bar.order.contains(&i);
-                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
-            }
+            islands(l, cfg, true);
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }
             if cfg.bar.all_screens && cfg.bar.others_differ {
                 l.section(tr("Islands on other screens"));
-                for i in Island::ALL.iter().copied().filter(|i| *i != Island::Tray || !cfg.bar.tray_pins.is_empty()) {
-                    l.switch(island_name(i), "", cfg.bar.others.contains(&i), Act::Set(Rc::new(move |c| c.bar.toggle_other(i))));
-                }
+                islands(l, cfg, false);
             }
             l.section(tr("Apps"));
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);

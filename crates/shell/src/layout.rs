@@ -33,7 +33,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         }
         // Too tight: apps matter more than the widgets, and those furthest from the pill go first.
         let far = |i: &Item<Island>| order.iter().position(|o| *o == i.kind).unwrap_or(mid).abs_diff(mid);
-        let Some(out) = items.iter().filter(|i| !i.kind.fixed()).max_by_key(|i| far(i)).map(|i| i.kind) else { break };
+        let Some(out) = items.iter().filter(|i| !i.kind.matters()).max_by_key(|i| far(i)).map(|i| i.kind) else { break };
         items.retain(|i| i.kind != out);
     }
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
@@ -159,7 +159,7 @@ mod tests {
         let same = on(&st, 1, None);
         assert_eq!(on(&st, 2, None), same);
         st.cfg.bar.others_differ = true;
-        for others in [vec![Status, Apps], vec![Status], vec![Apps], vec![Cpu, Memory], vec![Status, Pill, Apps, Network]] {
+        for others in [vec![Status, Clock, Apps], vec![Status], vec![Clock], vec![Apps], vec![Cpu, Memory], vec![Status, Clock, Pill, Apps, Network]] {
             st.cfg.bar.others = others.clone();
             assert_eq!(on(&st, 1, None), same, "the main screen stays as it is");
             // A panel whose island is not there does not disturb the others.
@@ -258,7 +258,7 @@ mod tests {
         for w in [1920.0, 1366.0, 1080.0, 800.0] {
             let mut ctx = screen(w, 900.0).0;
             let v = islands(&st, &sh, &mut ctx, None);
-            for must in [Island::Pill, Island::Status, Island::Apps] {
+            for must in [Island::Pill, Island::Status, Island::Clock, Island::Apps] {
                 assert!(v.iter().any(|i| i.0 == must), "{must:?} on {w}");
             }
             let (first, last) = (v[0].1, v[v.len() - 1].1);

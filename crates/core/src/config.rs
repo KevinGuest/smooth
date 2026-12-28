@@ -92,7 +92,10 @@ impl Engine {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Island {
+    /// Network, sound, battery and the like.
     Status,
+    /// Weather, date and time.
+    Clock,
     Pill,
     Apps,
     Memory,
@@ -110,6 +113,7 @@ pub enum Island {
 impl Island {
     pub const ALL: &'static [Island] = &[
         Island::Status,
+        Island::Clock,
         Island::Pill,
         Island::Apps,
         Island::Memory,
@@ -125,7 +129,11 @@ impl Island {
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
-        matches!(self, Island::Pill | Island::Apps | Island::Status)
+        matches!(self, Island::Pill | Island::Apps)
+    }
+    /// Those that stay when there is not enough room for all.
+    pub fn matters(self) -> bool {
+        self.fixed() || matches!(self, Island::Status | Island::Clock)
     }
 }
 
@@ -189,6 +197,8 @@ pub struct Bar {
     /// The screens besides the main one have islands of their own: `others` instead of `order`.
     pub others_differ: bool,
     pub others: Vec<Island>,
+    /// Whether the clock is an island of its own. Settings from before that do not say so; there it was a part of `Status`.
+    pub clock_apart: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands.
@@ -227,19 +237,32 @@ impl Bar {
             &mut self.others
         }
     }
-    /// Show or hide an island on the screens besides the main one. There every one of them can go, but not the last.
-    pub fn toggle_other(&mut self, i: Island) {
-        if !self.others.contains(&i) {
-            // The clock and the pill keep to the left, as on the main screen.
+    /// Whether an island can be switched on and off. On the screens besides the main one that is all of them.
+    pub fn can_go(&self, main: bool, i: Island) -> bool {
+        !(main && i.fixed()) && (i != Island::Tray || !self.tray_pins.is_empty())
+    }
+    /// Show or hide an island on the main screen or on the others. The last one stays.
+    pub fn toggle(&mut self, main: bool, i: Island) {
+        if !self.can_go(main, i) {
+            return;
+        }
+        // Without icons there is nothing to see of the tray.
+        let seen = |o: &Island| *o != i && (*o != Island::Tray || !self.tray_pins.is_empty());
+        let rest = (if main { &self.order } else { &self.others }).iter().any(seen);
+        let list = if main { &mut self.order } else { &mut self.others };
+        if !list.contains(&i) {
+            // The status, the clock and the pill keep to the left, in this order.
+            let after = |list: &[Island], those: &[Island]| list.iter().rposition(|o| those.contains(o)).map_or(0, |x| x + 1);
             let at = match i {
-                Island::Status => 0,
-                Island::Pill => self.others.iter().position(|o| *o == Island::Status).map_or(0, |x| x + 1),
-                _ if self.others.last() == Some(&Island::ShowDesktop) => self.others.len() - 1,
-                _ => self.others.len(),
+                Island::Status => list.iter().position(|o| *o == Island::Clock).unwrap_or(0),
+                Island::Clock => after(list, &[Island::Status]),
+                Island::Pill => after(list, &[Island::Status, Island::Clock]),
+                _ if list.last() == Some(&Island::ShowDesktop) => list.len() - 1,
+                _ => list.len(),
             };
-            self.others.insert(at, i);
-        } else if self.others.len() > 1 {
-            self.others.retain(|o| *o != i);
+            list.insert(at, i);
+        } else if rest {
+            list.retain(|o| *o != i);
         }
     }
 
@@ -374,10 +397,11 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            order: vec![Disk, Memory, Cpu, Status, Clock, Pill, Apps, Ai],
             all_screens: true,
             others_differ: false,
-            others: vec![Status, Apps],
+            others: vec![Status, Clock, Apps],
+            clock_apart: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             hide: Hide::Never,
@@ -472,6 +496,18 @@ impl Config {
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
         };
+        // From before the clock was an island of its own: it comes out next to where it was.
+        if t.get("bar").and_then(|b| b.get("clock_apart")).is_none() {
+            if !c.bar.order.contains(&Island::Status) {
+                c.bar.order.insert(0, Island::Status);
+            }
+            for list in [&mut c.bar.order, &mut c.bar.others] {
+                if let Some(at) = list.iter().position(|i| *i == Island::Status).filter(|_| !list.contains(&Island::Clock)) {
+                    list.insert(at + 1, Island::Clock);
+                }
+            }
+        }
+        c.bar.clock_apart = true;
         c.repair();
         c
     }
@@ -491,7 +527,7 @@ impl Config {
         if self.bar.others.is_empty() {
             self.bar.others = Bar::default().others;
         }
-        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
+        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Apps, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
@@ -550,21 +586,53 @@ mod tests {
         let mut c = Config::default();
         assert_eq!(c.bar.islands(false), c.bar.order);
         c.bar.others_differ = true;
-        assert_eq!(c.bar.islands(false), [Status, Apps]);
+        assert_eq!(c.bar.islands(false), [Status, Clock, Apps]);
         assert_eq!(c.bar.islands(true), c.bar.order);
         for i in [Cpu, ShowDesktop, Pill, Network] {
-            c.bar.toggle_other(i);
+            c.bar.toggle(false, i);
         }
-        assert_eq!(c.bar.others, [Status, Pill, Apps, Cpu, Network, ShowDesktop]);
+        assert_eq!(c.bar.others, [Status, Clock, Pill, Apps, Cpu, Network, ShowDesktop]);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
-        for i in [Cpu, ShowDesktop, Pill, Network, Status, Apps] {
-            c.bar.toggle_other(i);
+        for i in [Cpu, ShowDesktop, Pill, Network, Status, Clock, Apps] {
+            c.bar.toggle(false, i);
         }
         assert_eq!(c.bar.others, [Apps], "one always stays");
         c.bar.all_screens = false;
         assert_eq!(c.bar.islands(false), c.bar.order);
-        assert_eq!(Config::parse("[bar]\nothers = []").bar.others, [Status, Apps]);
+        assert_eq!(Config::parse("[bar]\nothers = []").bar.others, [Status, Clock, Apps]);
         assert_eq!(Config::parse("[bar]\nothers = [\"cpu\", \"cpu\"]").bar.others, [Cpu]);
+    }
+    #[test]
+    fn the_clock_and_the_status_go_on_their_own() {
+        use Island::*;
+        // Settings from before keep what they had, on both kinds of screen.
+        let c = Config::parse("[bar]\norder = [\"cpu\", \"pill\", \"apps\", \"status\"]\nothers_differ = true\nothers = [\"status\", \"apps\"]");
+        assert_eq!(c.bar.order, [Cpu, Pill, Apps, Status, Clock]);
+        assert_eq!(c.bar.others, [Status, Clock, Apps]);
+        assert_eq!(Config::parse("[bar]\nothers = [\"apps\", \"network\"]").bar.others, [Apps, Network], "no clock where there was none");
+        for main in [true, false] {
+            for gone in [Status, Clock] {
+                let mut c = c.clone();
+                c.bar.toggle(main, gone);
+                assert!(!c.bar.islands(main).contains(&gone));
+                assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c, "it stays away");
+                c.bar.toggle(main, gone);
+                assert!(c.bar.islands(main).windows(2).any(|w| w == [Status, Clock]));
+            }
+        }
+        // The tray needs icons, and does not count as the last one without them.
+        let mut c = c;
+        c.bar.toggle(false, Tray);
+        assert!(!c.bar.others.contains(&Tray));
+        c.bar.others = vec![Tray, Apps];
+        c.bar.toggle(false, Apps);
+        assert_eq!(c.bar.others, [Tray, Apps]);
+        c.bar.toggle_tray_pin("app:chat:1");
+        c.bar.toggle(false, Apps);
+        assert_eq!(c.bar.others, [Tray]);
+        let before = c.bar.order.clone();
+        c.bar.toggle(true, Pill);
+        assert_eq!(c.bar.order, before);
     }
     #[test]
     fn tray_pins_keep_their_order_and_their_place_on_the_bar() {
