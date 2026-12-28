@@ -552,3 +552,7 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Islands on other screens = Ostrůvky na ostatních obrazovkách
+Choose them further down = Vyberete je níže
+Like the main one = Jako na hlavní
+Their own = Vlastní

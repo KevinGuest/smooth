@@ -186,6 +186,9 @@ pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
     pub all_screens: bool,
+    /// The screens besides the main one have islands of their own: `others` instead of `order`.
+    pub others_differ: bool,
+    pub others: Vec<Island>,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands.
@@ -209,6 +212,37 @@ pub struct Bar {
 }
 
 impl Bar {
+    /// The islands of a screen, in their order.
+    pub fn islands(&self, main: bool) -> &[Island] {
+        if main || !self.all_screens || !self.others_differ {
+            &self.order
+        } else {
+            &self.others
+        }
+    }
+    pub fn islands_mut(&mut self, main: bool) -> &mut Vec<Island> {
+        if main || !self.all_screens || !self.others_differ {
+            &mut self.order
+        } else {
+            &mut self.others
+        }
+    }
+    /// Show or hide an island on the screens besides the main one. There every one of them can go, but not the last.
+    pub fn toggle_other(&mut self, i: Island) {
+        if !self.others.contains(&i) {
+            // The clock and the pill keep to the left, as on the main screen.
+            let at = match i {
+                Island::Status => 0,
+                Island::Pill => self.others.iter().position(|o| *o == Island::Status).map_or(0, |x| x + 1),
+                _ if self.others.last() == Some(&Island::ShowDesktop) => self.others.len() - 1,
+                _ => self.others.len(),
+            };
+            self.others.insert(at, i);
+        } else if self.others.len() > 1 {
+            self.others.retain(|o| *o != i);
+        }
+    }
+
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -342,6 +376,8 @@ impl Default for Bar {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
+            others_differ: false,
+            others: vec![Status, Apps],
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             hide: Hide::Never,
@@ -448,8 +484,13 @@ impl Config {
         if crate::i18n::find(&self.general.language).is_none() {
             self.general.language = crate::i18n::AUTO.into();
         }
-        let mut seen = std::collections::HashSet::new();
-        self.bar.order.retain(|i| seen.insert(*i));
+        for order in [&mut self.bar.order, &mut self.bar.others] {
+            let mut seen = std::collections::HashSet::new();
+            order.retain(|i| seen.insert(*i));
+        }
+        if self.bar.others.is_empty() {
+            self.bar.others = Bar::default().others;
+        }
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
@@ -503,6 +544,28 @@ mod tests {
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 
+    #[test]
+    fn other_screens_can_have_their_own_islands() {
+        use Island::*;
+        let mut c = Config::default();
+        assert_eq!(c.bar.islands(false), c.bar.order);
+        c.bar.others_differ = true;
+        assert_eq!(c.bar.islands(false), [Status, Apps]);
+        assert_eq!(c.bar.islands(true), c.bar.order);
+        for i in [Cpu, ShowDesktop, Pill, Network] {
+            c.bar.toggle_other(i);
+        }
+        assert_eq!(c.bar.others, [Status, Pill, Apps, Cpu, Network, ShowDesktop]);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        for i in [Cpu, ShowDesktop, Pill, Network, Status, Apps] {
+            c.bar.toggle_other(i);
+        }
+        assert_eq!(c.bar.others, [Apps], "one always stays");
+        c.bar.all_screens = false;
+        assert_eq!(c.bar.islands(false), c.bar.order);
+        assert_eq!(Config::parse("[bar]\nothers = []").bar.others, [Status, Apps]);
+        assert_eq!(Config::parse("[bar]\nothers = [\"cpu\", \"cpu\"]").bar.others, [Cpu]);
+    }
     #[test]
     fn tray_pins_keep_their_order_and_their_place_on_the_bar() {
         let mut c = Config::parse("[bar]\norder = [\"status\", \"pill\", \"apps\"]");

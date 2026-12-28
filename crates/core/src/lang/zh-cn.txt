@@ -554,3 +554,7 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自动
+Islands on other screens = 其他屏幕上的组件
+Choose them further down = 在下方选择
+Like the main one = 与主屏幕相同
+Their own = 单独选择

@@ -247,6 +247,11 @@ fn rows(l: &mut List, p: Page) {
                     tr("On the bar of each screen"),
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
+                l.pick(
+                    tr("Islands on other screens"),
+                    if cfg.bar.others_differ { tr("Choose them further down") } else { "" },
+                    picks!(cfg.bar.others_differ, bar.others_differ; tr("Like the main one") => false, tr("Their own") => true),
+                );
             }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.pick(
@@ -268,6 +273,12 @@ fn rows(l: &mut List, p: Page) {
             }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
+            }
+            if cfg.bar.all_screens && cfg.bar.others_differ {
+                l.section(tr("Islands on other screens"));
+                for i in Island::ALL.iter().copied().filter(|i| *i != Island::Tray || !cfg.bar.tray_pins.is_empty()) {
+                    l.switch(island_name(i), "", cfg.bar.others.contains(&i), Act::Set(Rc::new(move |c| c.bar.toggle_other(i))));
+                }
             }
             l.section(tr("Apps"));
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);

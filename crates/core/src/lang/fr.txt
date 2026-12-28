@@ -552,3 +552,7 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Islands on other screens = Îlots sur les autres écrans
+Choose them further down = À choisir plus bas
+Like the main one = Comme le principal
+Their own = Les leurs

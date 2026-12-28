@@ -551,3 +551,7 @@ km/h = км/ч
 10 s = 10 с
 20 s = 20 с
 Auto = Авто
+Islands on other screens = Островки на других экранах
+Choose them further down = Выберите их ниже
+Like the main one = Как на главном
+Their own = Свои

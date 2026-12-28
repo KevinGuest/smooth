@@ -554,3 +554,7 @@ km/h = km/h
 10 s = 10 sn
 20 s = 20 sn
 Auto = Otomatik
+Islands on other screens = Diğer ekranlardaki adalar
+Choose them further down = Aşağıdan seçin
+Like the main one = Ana ekran gibi
+Their own = Kendi adaları

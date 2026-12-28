@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### New
+
+- The screens besides the main one can have islands of their own, down to only the clock. Choose "Their own" under Settings → Bar →
+  Islands on other screens.
+
 ## 0.6.0
 
 ### New

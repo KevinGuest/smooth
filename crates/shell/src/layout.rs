@@ -16,16 +16,17 @@ pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let order = &st.cfg.bar.order;
-    let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
+    let order = st.islands_on(ctx.monitor);
+    let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(order.len() / 2);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
-    let n = st.tasks_on(ctx.monitor).len();
+    let apps = order.contains(&Island::Apps);
+    let n = if apps { st.tasks_on(ctx.monitor).len() } else { 0 };
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
-        let (least, room) = (10.0 + bar::SLOT, ctx.w - MARGIN * 2.0 - others);
+        let (least, room) = (if apps { 10.0 + bar::SLOT } else { 0.0 }, ctx.w - MARGIN * 2.0 - others);
         ctx.apps = fit_apps(n, bar::SLOT, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
@@ -143,6 +144,31 @@ mod tests {
         }
         let width = bar::size(&st, &sh, ctx, Island::Tray).0;
         assert!(width > 42.0 && width <= ctx.w * 0.2);
+    }
+
+    #[test]
+    fn other_screens_show_their_own_islands() {
+        use Island::*;
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.main = 1;
+        let mut on = |st: &State, monitor, grown| {
+            ctx.monitor = monitor;
+            islands(st, &sh, &mut ctx, grown)
+        };
+        let same = on(&st, 1, None);
+        assert_eq!(on(&st, 2, None), same);
+        st.cfg.bar.others_differ = true;
+        for others in [vec![Status, Apps], vec![Status], vec![Apps], vec![Cpu, Memory], vec![Status, Pill, Apps, Network]] {
+            st.cfg.bar.others = others.clone();
+            assert_eq!(on(&st, 1, None), same, "the main screen stays as it is");
+            // A panel whose island is not there does not disturb the others.
+            for grown in [None, (!others.contains(&Pill)).then_some((Pill, (456.0, 700.0)))] {
+                let v = on(&st, 2, grown);
+                assert_eq!(v.iter().map(|i| i.0).collect::<Vec<_>>(), others);
+                assert!((v[0].1.x + v[v.len() - 1].1.right() - 1920.0).abs() <= 1.0);
+            }
+        }
     }
 
     #[test]

@@ -569,6 +569,10 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// The islands on the bar of a screen.
+    pub fn islands_on(&self, monitor: isize) -> &[Island] {
+        self.cfg.bar.islands(monitor == self.main)
+    }
     /// Whether the bar of a screen leaves out what is on the others.
     fn own_only(&self, monitor: isize) -> bool {
         let b = &self.cfg.bar;
